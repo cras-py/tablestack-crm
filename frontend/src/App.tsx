@@ -41,7 +41,7 @@ export default function App() {
         {route.page === "object" && (
           <ObjectBrowserPage objectName={route.name} onNavigate={setRoute} />
         )}
-        {route.page === "reports" && <ReportsEdaPage />}
+        {route.page === "reports" && <ReportsEdaPage onNavigate={setRoute} />}
       </main>
     </div>
   );

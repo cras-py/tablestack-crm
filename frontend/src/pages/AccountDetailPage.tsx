@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Building2, Sparkles } from "lucide-react";
+import { ArrowLeft, Building2, Info, Sparkles } from "lucide-react";
 import { apiGet, fmtCompact, fmtMoney } from "../api/client";
+import { AccountWhitespacePanel } from "../components/AccountWhitespacePanel";
 import type { Route } from "../components/TopNav";
 
 type Tab = "opportunities" | "subscriptions" | "contacts" | "quotes" | "whitespace";
@@ -21,10 +22,16 @@ export function AccountDetailPage({
 
   if (!data) return <div className="p-10 text-center text-sm text-[#5F6B7A]">Loading Account 360...</div>;
   const a = data.account;
-  const whitespaceTotal = (data.whitespace ?? []).reduce(
-    (acc: number, r: any) => acc + Number(r.estimated_arr_potential || 0),
-    0
+  const wsSummary = data.whitespace_summary;
+  const whitespaceTotal = Number(
+    wsSummary?.total_whitespace_tam ??
+      (data.whitespace ?? []).reduce(
+        (acc: number, r: any) => acc + Number(r.estimated_arr_potential || 0),
+        0
+      )
   );
+  const netPct = wsSummary ? Math.round(Number(wsSummary.segment_net_factor || 0.86) * 100) : 86;
+  const discPct = wsSummary ? Number(wsSummary.segment_discount_pct || 14) : 14;
 
   return (
     <div className="space-y-4">
@@ -106,16 +113,68 @@ export function AccountDetailPage({
             <div className="text-[10px] uppercase text-[#5F6B7A] font-bold">CSM</div>
             <div className="font-bold mt-1">{a.csm_name || "—"}</div>
           </div>
-          <div>
-            <div className="text-[10px] uppercase text-[#5F6B7A] font-bold">Whitespace TAM</div>
-            <div className="text-lg font-extrabold tabular-nums text-[#E85D2A]">{fmtCompact(whitespaceTotal)}</div>
+          <div className="relative group">
+            <div className="text-[10px] uppercase text-[#5F6B7A] font-bold flex items-center gap-1">
+              <span>Whitespace TAM</span>
+              <Info className="w-3 h-3 text-[#E85D2A]" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setTab("whitespace")}
+              className="text-lg font-extrabold tabular-nums text-[#E85D2A] border-b border-dashed border-[#E85D2A]/60 hover:border-[#E85D2A] cursor-pointer"
+            >
+              {fmtCompact(whitespaceTotal)}
+            </button>
+            {wsSummary?.is_eligible_account && (
+              <div className="hidden group-hover:block absolute right-0 top-full mt-2 z-50 w-80 rounded-xl bg-[#14191F] text-white p-3.5 shadow-xl border border-[#2C3540] text-[11px] pointer-events-none">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#F29B74] mb-1.5">
+                  Whitespace TAM Calculation
+                </div>
+                <p className="text-[#CBD5E1] leading-relaxed">
+                  Sum of <strong className="text-white">{wsSummary.unowned_sku_count}</strong>{" "}
+                  unowned eligible add-on SKUs ({wsSummary.owned_eligible_skus}/
+                  {wsSummary.total_eligible_skus} add-ons owned).
+                </p>
+                <div className="mt-2 pt-2 border-t border-white/10 space-y-1 tabular-nums text-[10px]">
+                  <div className="text-[#9AA5B4]">
+                    Formula: <span className="text-white font-mono">List × Multiplier × {netPct}%</span>
+                  </div>
+                  <div className="text-[#9AA5B4]">
+                    Sizing: <span className="text-white">{a.location_count} locs</span> (Per Loc/GMV) ·{" "}
+                    <span className="text-white">{a.employee_count} emps</span> (Per Emp) ·{" "}
+                    <span className="text-[#6EE7B7]">-{discPct}% {a.segment} disc.</span>
+                  </div>
+                </div>
+                <div className="mt-2 pt-2 border-t border-white/10 space-y-1 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-[#FCD34D]">In Open Pipeline ({wsSummary.in_pipeline_sku_count})</span>
+                    <span className="font-mono font-bold">{fmtCompact(wsSummary.in_pipeline_tam)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#FCA5A5]">Previously Churned ({wsSummary.previously_churned_sku_count})</span>
+                    <span className="font-mono font-bold">{fmtCompact(wsSummary.previously_churned_tam)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#CBD5E1]">Pitched &amp; Lost ({wsSummary.previously_lost_sku_count})</span>
+                    <span className="font-mono font-bold">{fmtCompact(wsSummary.previously_lost_tam)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#6EE7B7]">Untouched ({wsSummary.untouched_sku_count})</span>
+                    <span className="font-mono font-bold">{fmtCompact(wsSummary.untouched_tam)}</span>
+                  </div>
+                </div>
+                <div className="mt-2 pt-1.5 border-t border-white/10 text-[10px] text-[#F29B74] font-semibold">
+                  Click value to open Whitespace Playbook →
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Related Lists Tabs */}
-      <div className="bg-white rounded-xl border border-[#E6E0D6] shadow-xs overflow-hidden">
-        <div className="flex border-b border-[#E6E0D6] bg-[#FAF8F5] px-3 overflow-x-auto">
+      <div className="bg-white rounded-xl border border-[#E6E0D6] shadow-xs">
+        <div className="flex border-b border-[#E6E0D6] bg-[#FAF8F5] px-3 overflow-x-auto rounded-t-xl">
           {[
             { id: "opportunities", label: `Opportunities (${data.opportunities.length})` },
             { id: "subscriptions", label: `Subscriptions (${data.subscriptions.length})` },
@@ -138,7 +197,7 @@ export function AccountDetailPage({
           ))}
         </div>
 
-        <div className="p-4 overflow-x-auto">
+        <div className={`p-4 ${tab === "whitespace" ? "overflow-visible" : "overflow-x-auto"}`}>
           {tab === "opportunities" && (
             <table className="w-full text-xs">
               <thead className="text-[10px] uppercase text-[#5F6B7A] border-b border-[#E6E0D6]">
@@ -284,51 +343,12 @@ export function AccountDetailPage({
           )}
 
           {tab === "whitespace" && (
-            <div>
-              {data.whitespace.length === 0 ? (
-                <div className="text-xs text-[#5F6B7A] py-4">
-                  Whitespace cross-sell recommendations apply to active Customer accounts.
-                </div>
-              ) : (
-                <table className="w-full text-xs">
-                  <thead className="text-[10px] uppercase text-[#5F6B7A] border-b border-[#E6E0D6]">
-                    <tr>
-                      <th className="text-left py-2">Eligible Unowned Product</th>
-                      <th className="text-left py-2">Pillar</th>
-                      <th className="text-left py-2">Family</th>
-                      <th className="text-left py-2">Status</th>
-                      <th className="text-right py-2">Est. Cross-Sell ARR</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F0ECE4]">
-                    {data.whitespace.map((w: any) => (
-                      <tr key={w.product_id}>
-                        <td className="py-2 font-bold">
-                          {w.product_name}{" "}
-                          <span className="font-mono text-[10px] text-[#5F6B7A]">({w.product_code})</span>
-                        </td>
-                        <td className="py-2">{w.product_pillar}</td>
-                        <td className="py-2">{w.product_family}</td>
-                        <td className="py-2">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              w.whitespace_status === "In Open Pipeline"
-                                ? "bg-[#FEF5E7] text-[#D98A1C]"
-                                : "bg-[#E8F5F0] text-[#1F8A65]"
-                            }`}
-                          >
-                            {w.whitespace_status}
-                          </span>
-                        </td>
-                        <td className="py-2 text-right tabular-nums font-bold text-[#E85D2A]">
-                          {fmtMoney(w.estimated_arr_potential)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <AccountWhitespacePanel
+              account={a}
+              whitespace={data.whitespace ?? []}
+              summary={wsSummary}
+              onNavigate={onNavigate}
+            />
           )}
         </div>
       </div>

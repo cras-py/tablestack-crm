@@ -8,7 +8,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.db import ensure_working_db, get_conn, rows_to_dicts
+from app.db import ensure_working_db, get_conn, get_demo_mode, get_runtime_config, rows_to_dicts
 
 router = APIRouter(prefix="/api", tags=["crm"])
 
@@ -33,14 +33,16 @@ class OpportunityUpdate(BaseModel):
 def health() -> dict:
     with get_conn(read_only=True) as con:
         snap = con.execute("SELECT MAX(event_date) FROM opportunity_line_item_history").fetchone()[0]
-    return {"status": "ok", "snapshot_date": str(snap)}
+    return {"status": "ok", "snapshot_date": str(snap), **get_runtime_config()}
 
 
 @router.post("/admin/reset")
 def reset_sandbox_db() -> dict:
     """Restore working DuckDB copy from pristine synthetic_crm.duckdb."""
-    path = ensure_working_db(force_reset=True)
-    return {"status": "reset", "working_db": str(path)}
+    if get_demo_mode() == "readonly":
+        raise HTTPException(status_code=403, detail="Sandbox reset is disabled in read-only demo mode.")
+    ensure_working_db(force_reset=True)
+    return {"status": "reset", **get_runtime_config()}
 
 
 @router.get("/home")
@@ -982,6 +984,8 @@ def get_opportunity_detail(opportunity_id: str) -> dict:
 @router.patch("/opportunities/{opportunity_id}")
 def update_opportunity(opportunity_id: str, payload: OpportunityUpdate) -> dict:
     """Live Salesforce-style deal update: updates opportunities & appends SCD2 OLI history rows."""
+    if get_demo_mode() == "readonly":
+        raise HTTPException(status_code=403, detail="Deal editing is disabled in read-only demo mode.")
     with get_conn(read_only=False) as con:
         cur_rows = rows_to_dicts(
             con,

@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.db import get_conn, rows_to_dicts
+from app.db import get_conn, get_max_csv_rows, rows_to_dicts
 
 router = APIRouter(prefix="/api/eda", tags=["eda"])
 
@@ -494,7 +494,7 @@ def run_report(req: ReportRequest) -> dict:
 @router.post("/export-csv")
 def export_report_csv(req: ReportRequest) -> StreamingResponse:
     if req.export_mode == "raw":
-        res = _execute_report(req, raw_limit=50_000)
+        res = _execute_report(req, raw_limit=get_max_csv_rows())
         rows = res["sample_rows"]
         filename = f"tablestack-{req.source}-filtered-records.csv"
     else:

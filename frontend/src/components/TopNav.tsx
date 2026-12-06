@@ -9,8 +9,10 @@ import {
   Package,
   RotateCcw,
   Search,
+  Sparkles,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { apiGet, apiPost } from "../api/client";
 
@@ -48,12 +50,31 @@ const NAV_TABS: { key: string; label: string; icon: typeof Home; route: Route }[
   { key: "reports", label: "Reports & EDA", icon: BarChart3, route: { page: "reports" } },
 ];
 
+interface HealthStatus {
+  snapshot_date?: string;
+  demo_mode?: "sandbox" | "readonly";
+  read_only?: boolean;
+  public_mode?: boolean;
+  auto_reset_hours?: number;
+  last_reset_at?: string | null;
+  next_reset_at?: string | null;
+}
+
 export function TopNav({ route, onNavigate, onResetComplete }: TopNavProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult | null>(null);
   const [open, setOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    apiGet<HealthStatus>("/api/health")
+      .then(setHealth)
+      .catch(() => setHealth(null));
+  }, []);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -87,11 +108,18 @@ export function TopNav({ route, onNavigate, onResetComplete }: TopNavProps) {
   };
 
   async function handleReset() {
+    if (health?.read_only) return;
     if (!confirm("Reset working sandbox database back to pristine synthetic_crm.duckdb?")) return;
     setResetting(true);
+    setResetError(null);
     try {
       await apiPost("/api/admin/reset");
       onResetComplete();
+      apiGet<HealthStatus>("/api/health").then(setHealth).catch(() => {});
+    } catch (err: any) {
+      const msg = String(err?.message || "Failed to reset sandbox");
+      setResetError(msg.includes("429") ? "Reset rate limit reached — please wait a few minutes." : msg);
+      setTimeout(() => setResetError(null), 6000);
     } finally {
       setResetting(false);
     }
@@ -99,6 +127,34 @@ export function TopNav({ route, onNavigate, onResetComplete }: TopNavProps) {
 
   return (
     <header className="sticky top-0 z-40 bg-[#14191F] text-[#FAF8F5] border-b-[3px] border-[#E85D2A] shadow-sm">
+      {health?.public_mode && !bannerDismissed && (
+        <div className="bg-[#E85D2A] text-white text-[11px] font-semibold">
+          <div className="max-w-[1440px] mx-auto px-5 py-1.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {health.read_only
+                  ? "Public Read-Only Showcase · 100% Synthetic TableStack CRM Dataset ($493M ARR · 12 Salesforce Objects)"
+                  : `Public Interactive Sandbox · 100% Synthetic Dataset ($493M ARR) · Drag Kanban deals, edit stages & explore EDA · Auto-resets every ${
+                      health.auto_reset_hours || 6
+                    }h`}
+              </span>
+            </div>
+            <button
+              onClick={() => setBannerDismissed(true)}
+              aria-label="Dismiss sandbox banner"
+              className="p-0.5 rounded hover:bg-black/15 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+      {resetError && (
+        <div className="bg-[#C93B3B] text-white text-[11px] font-semibold text-center py-1 px-4">
+          {resetError}
+        </div>
+      )}
       {/* Top Global Utility Bar */}
       <div className="max-w-[1440px] mx-auto px-5 h-14 flex items-center justify-between gap-4">
         <button
@@ -217,15 +273,17 @@ export function TopNav({ route, onNavigate, onResetComplete }: TopNavProps) {
           )}
         </div>
 
-        <button
-          onClick={handleReset}
-          disabled={resetting}
-          title="Restore pristine synthetic_crm.duckdb snapshot"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F2730] hover:bg-[#2A3542] border border-[#2F3A47] text-[#D2DAE3] cursor-pointer shrink-0"
-        >
-          <RotateCcw className={`w-3.5 h-3.5 ${resetting ? "animate-spin" : ""}`} />
-          {resetting ? "Resetting..." : "Reset Sandbox"}
-        </button>
+        {!health?.read_only && (
+          <button
+            onClick={handleReset}
+            disabled={resetting}
+            title="Restore pristine synthetic_crm.duckdb snapshot"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F2730] hover:bg-[#2A3542] border border-[#2F3A47] text-[#D2DAE3] cursor-pointer shrink-0"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 ${resetting ? "animate-spin" : ""}`} />
+            {resetting ? "Resetting..." : "Reset Sandbox"}
+          </button>
+        )}
       </div>
 
       {/* Salesforce Object Navigation Tabs */}

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tablestack-crm
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: TABLESTACK_DEMO_MODE
+        value: sandbox
+      - key: TABLESTACK_PUBLIC_MODE
+        value: "true"
+      - key: TABLESTACK_AUTO_RESET_HOURS
+        value: "6"
+      - key: TABLESTACK_MAX_CSV_ROWS
+        value: "10000"
+      - key: TABLESTACK_DUCKDB_MEMORY_LIMIT
+        value: 180MB
+      - key: TABLESTACK_DUCKDB_THREADS
+        value: "1"
